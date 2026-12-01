@@ -15,6 +15,7 @@ $repo = 'Mudales/clipr'
 $dir  = Join-Path $env:LOCALAPPDATA 'Programs\clipr'
 $exe  = Join-Path $dir 'clipr.exe'
 $run  = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$lnk  = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\clipr.lnk'
 
 function Say($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 
@@ -26,6 +27,7 @@ function Stop-Clipr {
 if ($Uninstall) {
     Stop-Clipr
     Remove-ItemProperty -Path $run -Name clipr -ErrorAction SilentlyContinue
+    Remove-Item $lnk -Force -ErrorAction SilentlyContinue
     Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
     Say "Removed clipr (history and settings kept in $env:APPDATA\clipr)"
     return
@@ -50,6 +52,12 @@ Unblock-File $exe   # no "downloaded from the internet" warning
 
 Say 'Starting clipr at login'
 Set-ItemProperty -Path $run -Name clipr -Value "`"$exe`""
+# Start Menu shortcut, so clipr is findable in Start search after it's been quit
+$sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$sc.TargetPath = $exe
+$sc.WorkingDirectory = $dir
+$sc.Save()
+
 Start-Process $exe
 
 Write-Host ''
