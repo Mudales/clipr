@@ -276,5 +276,9 @@ pub fn activate_self() {
         app.activate();
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
+        // Activating alone no longer makes our window key on recent macOS.
+        for window in app.windows().iter().filter(|w| w.isVisible()) {
+            window.makeKeyAndOrderFront(None);
+        }
     }
 }
