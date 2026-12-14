@@ -186,6 +186,9 @@ struct Picker {
     thumbs: RefCell<HashMap<i64, Option<egui::TextureHandle>>>,
     /// The window's close button was being handled last pass.
     close_seen: bool,
+    /// Passes left to retry taking focus after showing (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    activate_tries: u8,
     /// When we last resized the window ourselves.
     sized_at: std::cell::Cell<Option<Instant>>,
     /// A size the user is resizing to, and since when it's been steady.
@@ -457,6 +460,7 @@ impl Picker {
             thumbs: RefCell::default(),
             sized_at: Default::default(),
             close_seen: false,
+            activate_tries: 0,
             pending_size: None,
             marked: HashSet::new(),
             status: None,
@@ -586,9 +590,10 @@ impl Picker {
         #[cfg(target_os = "macos")]
         crate::platform::read_keyboard_layout(); // for typing out
         #[cfg(windows)]
+        crate::platform::round_corners();
+        #[cfg(target_os = "macos")]
         {
-            crate::platform::round_corners();
-            crate::platform::hide_on_close();
+            self.activate_tries = 20;
         }
     }
 
@@ -1578,13 +1583,30 @@ impl eframe::App for Picker {
         let close = self.mode == Mode::Resident && ctx.input(|i| i.viewport().close_requested());
         if close {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if !self.close_seen && self.visible {
-                self.close(ctx, true);
+            // Hide even if we think we're hidden: Windows can show the window at
+            // login without `show()`, and then ✕ did nothing (only Esc worked).
+            if !self.close_seen {
+                self.close(ctx, self.visible);
             }
         }
         self.close_seen = close;
-        if HIDE_REQUESTED.swap(false, Ordering::SeqCst) && self.visible {
-            self.close(ctx, true);
+        if HIDE_REQUESTED.swap(false, Ordering::SeqCst) {
+            self.close(ctx, self.visible);
+        }
+        // Take over ✕ from the start, not only once the picker was first shown.
+        #[cfg(windows)]
+        crate::platform::hide_on_close();
+        // macOS 14+ may refuse to activate us while the window is still being
+        // shown; keep asking (briefly) until it has keyboard focus.
+        #[cfg(target_os = "macos")]
+        if self.visible && self.activate_tries > 0 {
+            if ctx.input(|i| i.viewport().focused) == Some(true) {
+                self.activate_tries = 0;
+            } else {
+                self.activate_tries -= 1;
+                crate::platform::activate_self();
+                ctx.request_repaint_after(std::time::Duration::from_millis(30));
+            }
         }
         match OPEN_REQUESTED.swap(0, Ordering::SeqCst) {
             0 => {}
