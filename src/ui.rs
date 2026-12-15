@@ -577,6 +577,10 @@ impl Picker {
         let notice = crate::update::take_updated_notice();
         self.selected = 0;
         self.status = notice.or_else(|| self.keys.errors.first().cloned());
+        #[cfg(target_os = "macos")]
+        if self.status.is_none() && !crate::platform::accessibility_trusted(false) {
+            self.status = Some("Accessibility is off: clips can't be pasted (Settings → General)".into());
+        }
         self.was_focused = false;
         self.reload();
         self.visible = true;
