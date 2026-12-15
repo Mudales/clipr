@@ -362,6 +362,26 @@ impl Picker {
             });
         });
 
+        // Pasting and typing out send keystrokes, which macOS only allows
+        // with this permission (lost silently when the app's signature changes).
+        #[cfg(target_os = "macos")]
+        card(ui, t, None, |ui| {
+            let trusted = crate::platform::accessibility_trusted(false);
+            let (state, hint) = if trusted {
+                ("✓ Allowed", None)
+            } else {
+                ("✗ Not allowed", Some("Needed to paste and type out clips"))
+            };
+            row(ui, t, "Accessibility", hint, |ui| {
+                if !trusted && ui.button("Open Settings").clicked() {
+                    let _ = std::process::Command::new("open")
+                        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+                        .spawn();
+                }
+                ui.label(RichText::new(state).size(13.0).color(if trusted { t.muted } else { t.accent }));
+            });
+        });
+
         let compositor = login::by_compositor();
         let hint = compositor.then_some("Started by your Hyprland config");
         let mut on = self.page.login;
